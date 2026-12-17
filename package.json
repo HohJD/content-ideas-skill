@@ -1,10 +1,10 @@
 {
   "name": "content-ideas-skill",
-  "version": "0.4.0",
-  "description": "Turn what you want to make and what you want to be known for into one video idea, with optional Context.dev research.",
+  "version": "0.5.0",
+  "description": "Compare short video ideas using Context.dev research, choose what to film, and write a hook and script.",
   "type": "module",
   "bin": { "content-ideas-skill": "scripts/vvs.mjs", "vvs": "scripts/vvs.mjs" },
   "scripts": { "test": "node --test test/*.test.mjs" },
-  "engines": { "node": ">=18" },
+  "engines": { "node": ">=18.3" },
   "license": "MIT"
 }
