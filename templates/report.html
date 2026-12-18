@@ -35,13 +35,16 @@ blockquote{font:italic 21px/1.35 Georgia,serif;letter-spacing:-.018em;margin:14p
 .hint,small,footer{color:var(--muted);font-size:13px;line-height:1.55}.hint{margin-top:9px}.byline{font-size:15px;gap:8px}.byline a{font-weight:600}
 .notes article,.post{border-bottom:1px solid var(--rule);padding:18px 0;scroll-margin-top:20px}
 .notes article p,.post p{margin:7px 0 0;color:#384943;font-size:15px}.notes article p{max-width:800px}
+.finding{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.finding small{display:block;margin-top:6px}
+.matches{font-size:14px;color:var(--muted);margin-top:5px}.matches .cite{margin:3px 0 0 4px}
+.pager{display:flex;gap:12px;align-items:center;justify-content:center;margin-top:20px}
 .post{display:grid;grid-template-columns:1fr minmax(250px,38%);gap:24px;align-items:center}.numbers{font-variant-numeric:tabular-nums;text-align:right}
 .numbers span{font-size:13px;display:inline-block;margin-left:10px;color:var(--muted)}.numbers b{color:var(--ink);font-size:15px}.numbers strong{color:var(--green)}
 .filters{gap:4px}button{cursor:pointer;border:0;line-height:1.5;font-family:inherit;font-size:13px;font-weight:600;color:var(--muted);padding:8px 13px;border-radius:18px;background:#e8ede6}button[aria-pressed=true]{color:white;background:var(--green)}
 article:target{background:#edf1cf;box-shadow:0 0 0 8px #edf1cf}
 footer{padding:24px 0 0}footer p:not(:empty){margin-top:5px}[hidden]{display:none!important}
-@media(max-width:760px){main{padding-top:20px}.ideas,.lead .brief,.post{grid-template-columns:1fr}.idea,.idea.lead{padding:22px}.brief,.lead .brief{gap:14px}.post{gap:10px}.numbers{text-align:left}.numbers span{margin:0 9px 0 0}.meta{gap:5px;font-size:13px}.byline small{display:block}time{font-size:10px}h1{margin-top:26px}.brand{font-size:16px}}
-@media print{body{background:white}main{width:100%;padding:0}.idea,.notes article,.post{break-inside:avoid}.ideas{display:block}.idea{margin-bottom:12px}.filters{display:none}.post[hidden]{display:grid!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+@media(max-width:760px){main{padding-top:20px}.ideas,.lead .brief,.post,.finding{grid-template-columns:1fr}.idea,.idea.lead{padding:22px}.brief,.lead .brief{gap:14px}.post,.finding{gap:10px}.numbers{text-align:left}.numbers span{margin:0 9px 0 0}.meta{gap:5px;font-size:13px}.byline small{display:block}time{font-size:10px}h1{margin-top:26px}.brand{font-size:16px}}
+@media print{body{background:white}main{width:100%;padding:0}.idea,.notes article,.post{break-inside:avoid}.ideas{display:block}.idea{margin-bottom:12px}.filters,.pager{display:none}.post[hidden]{display:grid!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -52,19 +55,54 @@ footer{padding:24px 0 0}footer p:not(:empty){margin-top:5px}[hidden]{display:non
 <div class="meta"><b>{{COUNT}}</b> · {{SUMMARY}}</div>
 <section class="ideas" aria-label="Ideas to film">{{IDEAS}}</section>
 {{REFERENCES}}
-{{SOURCES}}
+{{FINDINGS}}
 {{VOICES}}
+{{SOURCES}}
 <footer><p>{{COVERAGE}}</p><p>{{NOTE}}</p></footer>
 </main>
 <script>
-function showPlatform(site) {
-  document.querySelectorAll('[data-site]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.site === site)));
-  document.querySelectorAll('[data-platform]').forEach(row => { row.hidden = site !== 'all' && row.dataset.platform !== site; });
+const pager = document.querySelector('.pager');
+if (pager) {
+  const posts = [...document.querySelectorAll('[data-platform]')];
+  const filters = document.querySelectorAll('[data-site]');
+  const more = pager.querySelector('button');
+  const step = 8;
+  let site = 'all', limit = step;
+  function display(target) {
+    if (target && site !== target.dataset.platform) site = 'all';
+    const matching = posts.filter(post => site === 'all' || post.dataset.platform === site);
+    if (target) limit = Math.max(limit, matching.indexOf(target) + 1);
+    const shown = new Set(matching.slice(0, limit));
+    posts.forEach(post => { post.hidden = !shown.has(post); });
+    filters.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.site === site)));
+    pager.hidden = matching.length <= step;
+    pager.querySelector('small').textContent = shown.size + ' of ' + matching.length + ' posts';
+    more.textContent = shown.size < matching.length ? 'Show more posts' : 'Show fewer posts';
+  }
+  filters.forEach(button => button.addEventListener('click', () => {
+    site = button.dataset.site;
+    limit = step;
+    display();
+  }));
+  more.addEventListener('click', () => {
+    const collapse = !posts.some(post => post.hidden && (site === 'all' || post.dataset.platform === site));
+    limit = collapse ? step : limit + step;
+    display();
+    if (collapse) document.getElementById('posts').scrollIntoView();
+  });
+  function reveal(hash, scroll = true) {
+    const target = document.getElementById(hash.slice(1));
+    if (target?.hidden && target.dataset.platform) {
+      display(target);
+      if (scroll) target.scrollIntoView();
+    }
+  }
+  display();
+  // Let anchor clicks scroll natively so Back returns to the original idea.
+  document.querySelectorAll('.cite').forEach(a => a.addEventListener('click', () => reveal(a.hash, false)));
+  window.addEventListener('hashchange', () => reveal(location.hash));
+  reveal(location.hash);
 }
-document.querySelectorAll('[data-site]').forEach(button => button.addEventListener('click', () => showPlatform(button.dataset.site)));
-document.querySelectorAll('.cite').forEach(a => a.addEventListener('click', () => {
-  if (document.getElementById(a.hash.slice(1))?.hidden) showPlatform('all');
-}));
 </script>
 </body>
 </html>

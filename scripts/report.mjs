@@ -18,13 +18,16 @@ const date = (value) => Number.isFinite(Date.parse(value)) ? new Date(value).toL
   { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "";
 const platform = (name) => name === "tiktok" ? "TikTok" : "Instagram";
 const sources = (items, prefix) => (items ?? []).map((row, i) => ({ ...row, id: prefix + (i + 1) }));
+const cite = (id) => `<a class="cite" href="#${id}">${id} ↓</a>`;
+const voiceLabels = { C: "Comment on source post", D: "Reddit discussion", A: "Reddit reply" };
 
-function link(raw, label) {
-  let url = videoReference(raw)?.url;
-  if (!url) {
+function link(raw, label, reddit = false) {
+  let url = reddit ? null : videoReference(raw)?.url;
+  if (reddit) {
     try {
       const u = new URL(raw);
-      if (u.protocol === "https:" && /^(www\.)?reddit\.com$/.test(u.hostname) && !u.username && !u.password && !u.port) {
+      if (u.protocol === "https:" && /^(www\.)?reddit\.com$/.test(u.hostname) && !u.username && !u.password && !u.port &&
+          /^\/(?:r\/\w+\/)?comments\/[a-z0-9]+(?:\/[^/]+(?:\/[a-z0-9]+)?)?\/?$/i.test(u.pathname)) {
         url = u.origin + u.pathname;
       }
     } catch {}
@@ -81,6 +84,55 @@ function coverage(data, missing) {
   return notes.join(" ");
 }
 
+function findings(data, posts) {
+  const scope = [["keywords", "keyword"], ["profiles", "creator profile"], ["commentThreads", "TikTok comment thread"],
+    ["redditSearches", "Reddit search", "Reddit searches"], ["redditThreads", "Reddit thread"]]
+    .map(([key, label, plural = label + "s"]) => {
+      const count = data?.coverage?.[key];
+      return Number.isFinite(count) ? `${n(count)} ${count === 1 ? label : plural}` : "";
+    }).filter(Boolean).join(" · ");
+  const searches = data?.followUps ?? [];
+  if (!scope && !searches.length) return "";
+
+  // Resolve only kept posts, including when a source was saved with tracking parameters.
+  const byUrl = new Map(posts.map((post) => [videoReference(post.url)?.url, post.id]));
+  const links = (urls) => (urls ?? []).map(videoReference).filter(Boolean);
+  const ids = (links) => links.map(({ url }) => byUrl.get(url)).filter(Boolean);
+  const rows = searches.map(({ round, tag, reason, format, sourceUrls, newUrls, results, completed }) => {
+    const seeds = ids(links(sourceUrls));
+    const rationale = seeds.length < (sourceUrls?.length ?? 0) ? "Some source posts were filtered out." : reason;
+    const urls = completed === false ? [] : links(newUrls);
+    const fresh = ids(urls);
+    const sites = new Set(urls.map((link) => link.platform));
+    if (urls.length) for (const result of results ?? []) sites.add(result.platform);
+    const comparisons = [...sites].map((site) => {
+      const sample = urls.filter((link) => link.platform === site);
+      const result = results?.find((r) => r.platform === site);
+      const { measured, aboveUsual, medianMultiple } = result ?? {};
+      let summary = sample.length ? "Too few creator comparisons." : "No new matches in this report.";
+      if (sample.some(({ url }) => !byUrl.has(url))) {
+        summary = "Comparison omitted after filtering.";
+      } else if (Number.isInteger(measured) && measured >= 2 && measured <= sample.length &&
+          Number.isInteger(aboveUsual) && aboveUsual >= 0 && aboveUsual <= measured) {
+        summary = `${n(aboveUsual)} of ${n(measured)} above usual views`;
+        if (Number.isFinite(medianMultiple)) summary += ` · ${medianMultiple.toFixed(2)}× median`;
+      }
+      return `<small>${platform(site)} · ${summary}</small>`;
+    }).join("");
+    const outcome = completed === false ? "Search unavailable" :
+      fresh.length ? `${n(fresh.length)} new match${fresh.length === 1 ? "" : "es"}` : "No new matches in this report";
+    return `<article class="finding">
+      <div><div class="byline"><span class="tag">Round ${n(round)}</span><b>${esc(tag)}</b></div>
+      <p>${esc(rationale)}</p>${seeds.length ? `<div class="matches">From ${seeds.map(cite).join("")}</div>` : ""}</div>
+      <div>Caption cue · <b>${esc(format)}</b><div class="matches">${outcome} ${fresh.map(cite).join("")}</div>${comparisons}</div>
+    </article>`;
+  }).join("");
+  return `<section class="notes"><h2>${rows ? "Follow-up searches" : "Research coverage"}</h2>
+    ${scope ? `<p class="hint">Across all searches · ${scope}</p>` : ""}
+    ${rows ? `<p class="hint">New matches share caption wording or a hashtag across different creators. When possible, we compare each post with its creator’s usual views. Ranked feeds favour hits, so this sample can’t predict viral odds.</p>${rows}` : ""}
+  </section>`;
+}
+
 export function buildReport(evidence, plan) {
   const data = evidence.research;
   const topic = text(plan.topic || evidence.topic, "topic");
@@ -88,7 +140,7 @@ export function buildReport(evidence, plan) {
   const excluded = new Set(plan.exclude ?? []);
   const posts = sources(data?.posts, "P").filter((p) => !excluded.has(p.id));
   const refs = sources(data?.referencePosts, "R");
-  const voices = [...sources(data?.comments, "C"), ...sources(data?.discussions, "D")];
+  const voices = [...sources(data?.comments, "C"), ...sources(data?.discussions, "D"), ...sources(data?.redditReplies, "A")];
   const rows = new Map([...posts, ...refs, ...voices].map((p) => [p.id, p]));
   const used = new Set();
   const ideas = plan.ideas.map((idea, i) => {
@@ -99,7 +151,7 @@ export function buildReport(evidence, plan) {
     const cites = ids.map((id) => {
       if (!rows.has(id)) throw new Error(`Unknown source ${id} in idea ${i + 1}.`);
       used.add(id);
-      return `<a class="cite" href="#${id}">${id} ↓</a>`;
+      return cite(id);
     }).join("");
     const number = String(i + 1).padStart(2, "0");
     return `<article class="idea${i ? "" : " lead"}">
@@ -110,7 +162,7 @@ export function buildReport(evidence, plan) {
       <div><b>Why try it</b><p>${text(idea.why, "rationale")}</p>${cites}</div></div></article>`;
   }).join("");
   const voiceRows = voices.filter((v) => used.has(v.id)).map((v) =>
-    `<article id="${v.id}"><div class="byline"><span class="tag">${v.id}</span> ${link(v.url, v.id.startsWith("D") ? "Reddit discussion" : "Comment on source post")}</div><p>“${esc(v.text)}”</p></article>`).join("");
+    `<article id="${v.id}"><div class="byline"><span class="tag">${v.id}</span> ${link(v.url, voiceLabels[v.id[0]], !v.id.startsWith("C"))}</div><p>“${esc(v.text)}”</p></article>`).join("");
   const refRows = styles(refs, plan.references);
   const missing = data?.unfetchedReferences?.length ?? evidence.references?.length ?? 0;
   const sites = [...new Set(posts.map((p) => p.platform))];
@@ -121,10 +173,12 @@ export function buildReport(evidence, plan) {
     COUNT: plan.ideas.length + (plan.ideas.length === 1 ? " idea" : " ideas"),
     DESC: text(plan.intro, "short recommendation"), IDEAS: ideas,
     REFERENCES: section("Style from your references", refRows),
+    FINDINGS: findings(data, posts),
     VOICES: section("What viewers asked or said", voiceRows),
     SOURCES: posts.length ? `<section id="posts"><div class="row"><h2>Popular posts in the sample</h2>${filters}</div>
       <p class="hint">Public counts at capture. Where available, “usual” means the median views of at least five other videos by that creator.</p>
-      ${posts.map(postRow).join("")}</section>` : "",
+      ${posts.map(postRow).join("")}
+      <div class="pager" hidden><small role="status"></small><button type="button">Show more posts</button></div></section>` : "",
     SUMMARY: posts.length ? `${posts.length} source post${posts.length === 1 ? "" : "s"} · ${sites.map(platform).join(" + ")}` : data ? "No verified topic posts" : "Live research skipped",
     COVERAGE: coverage(data, missing),
     NOTE: esc(plan.note || ""),

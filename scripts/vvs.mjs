@@ -10,10 +10,10 @@ const help = `Content Ideas · Gather evidence for one topic
   node scripts/vvs.mjs "topic" [reference-url ...] [--out evidence.json]
 
 Options
-  --tags tag1,tag2                     Optional discovery tags for the topic
+  --tags tag1,tag2                     Up to ten search terms for one topic
   --platform tiktok|instagram|both      Default both
   --media-dir DIR                      Save available reference clips privately
-  --max-calls N                        Maximum Context.dev requests (default 48)
+  --max-calls N                        Optional request limit, uncapped by default
 
 Set CONTEXT_DEV_API_KEY for live research. To get a finished report in
 chat, select Content Ideas and give it your topic and optional clips.`;
@@ -42,7 +42,7 @@ async function main() {
     options: {
       help: { type: "boolean", short: "h" }, platform: { type: "string", default: "both" },
       like: { type: "string" }, tags: { type: "string" }, out: { type: "string" },
-      "media-dir": { type: "string" }, "max-calls": { type: "string", default: "48" },
+      "media-dir": { type: "string" }, "max-calls": { type: "string" },
     },
   });
   if (values.help || !process.argv.slice(2).length || positionals[0] === "help") return console.log(help);
@@ -59,11 +59,11 @@ async function main() {
   if (values.out) await mkdir(dirname(values.out), { recursive: true, mode: 0o700 });
   if (values["media-dir"] && refs.length) await mkdir(values["media-dir"], { recursive: true, mode: 0o700 });
   const result = await collectIdeaEvidence(compare ? args : args[0], process.env.CONTEXT_DEV_API_KEY, refs.join(" "),
-    { platform: values.platform, maxCalls: Number(values["max-calls"]), tags,
+    { platform: values.platform, maxCalls: values["max-calls"] === undefined ? undefined : Number(values["max-calls"]), tags,
       onReferenceVideo: values["media-dir"] ? videoWriter(values["media-dir"], files) : undefined });
   if (!compare) {
     const data = result.research;
-    for (const [field, prefix] of [["posts", "P"], ["referencePosts", "R"], ["comments", "C"], ["discussions", "D"]]) {
+    for (const [field, prefix] of [["posts", "P"], ["referencePosts", "R"], ["comments", "C"], ["discussions", "D"], ["redditReplies", "A"]]) {
       (data?.[field] ?? []).forEach((row, i) => { row.id = prefix + (i + 1); });
     }
     for (const post of data?.referencePosts ?? []) {
