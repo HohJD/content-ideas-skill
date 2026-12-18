@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>{{TOPIC}} · Content ideas</title>
+<style>
+:root{--paper:#f8f7f2;--ink:#1b2925;--muted:#50625d;--rule:#ced5cc;--accent:#be4920;--green:#164438}
+*{box-sizing:border-box}body{background:var(--paper);color:var(--ink);margin:0;font:16px/1.52 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main{width:min(960px,90%);margin:0 auto;padding:28px 0 56px;overflow-wrap:anywhere}
+header,.row,.byline,.eyebrow,.meta,.brand,.filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}header{border-bottom:1px solid var(--rule);padding-bottom:16px}
+.brand{font-size:18px;letter-spacing:-.6px;font-weight:750;gap:10px}
+.logo{display:inline-flex;gap:3px;transform:skew(-15deg);margin:0 3px}.logo i{display:block;width:6px;height:21px;background:var(--accent);border-radius:2px}
+p,h1,h2,blockquote{margin:0}
+h1{font:normal clamp(42px,6.5vw,74px)/1.02 Georgia,serif;letter-spacing:-.055em;margin:34px 0 16px;text-wrap:balance}
+h2{font-weight:680;font-size:clamp(23px,3vw,31px);line-height:1.16;letter-spacing:-.038em}
+.summary{max-width:760px;font-size:clamp(17px,2vw,20px);color:var(--muted);line-height:1.45;text-wrap:pretty}
+.meta{color:var(--muted);font-size:14px;gap:8px;margin:18px 0 26px}.meta b{color:var(--green)}
+.eyebrow,.brief b,.tag,time{font:650 12px/1.45 ui-monospace,"SFMono-Regular",monospace;letter-spacing:1.05px;text-transform:uppercase}
+time{color:var(--muted);font-weight:500}a{color:inherit;text-underline-offset:3px}a:hover{color:var(--accent)}
+section{margin-top:36px}.ideas{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.idea{min-width:0;padding:25px 26px 28px;border-radius:18px;background:#fff;border:1px solid #dae0d7}
+.idea.lead{grid-column:1/-1;background:var(--green);color:#fff;border:none;padding:30px 34px}
+.lead h2{font-size:clamp(27px,3.8vw,38px)}.eyebrow{color:var(--accent);gap:9px;margin-bottom:14px}.eyebrow span{border:1px solid;border-radius:30px;padding:2px 8px}
+blockquote{font:italic 21px/1.35 Georgia,serif;letter-spacing:-.018em;margin:14px 0 18px;color:#744425}
+.lead blockquote{font-size:clamp(22px,2.65vw,27px);color:#f9f3cd}.lead .eyebrow{color:#dcefa1}
+.brief{border-top:1px solid #dfe5dd;padding-top:17px;display:grid;gap:16px}
+.lead .brief{grid-template-columns:1fr 1fr;border-color:#ffffff40;gap:34px}
+.brief b{display:block;color:var(--muted);margin-bottom:5px}.brief p{font-size:15.5px;line-height:1.5}.lead .brief b{color:#c2d8ca}
+.cite,.tag{display:inline-block;font:650 12px/1.5 ui-monospace,monospace;color:var(--green);background:#eef2eb;border-radius:6px;padding:3px 8px;text-decoration:none}
+.cite{margin:10px 5px 0 0}.cite:hover{background:#dbe7d8;color:var(--green)}.lead .cite{background:#ffffff20;color:#e7f9d1}.lead .cite:hover{background:#ffffff40}
+.hint,small,footer{color:var(--muted);font-size:13px;line-height:1.55}.hint{margin-top:9px}.byline{font-size:15px;gap:8px}.byline a{font-weight:600}
+.notes article,.post{border-bottom:1px solid var(--rule);padding:18px 0;scroll-margin-top:20px}
+.notes article p,.post p{margin:7px 0 0;color:#384943;font-size:15px}.notes article p{max-width:800px}
+.post{display:grid;grid-template-columns:1fr minmax(250px,38%);gap:24px;align-items:center}.numbers{font-variant-numeric:tabular-nums;text-align:right}
+.numbers span{font-size:13px;display:inline-block;margin-left:10px;color:var(--muted)}.numbers b{color:var(--ink);font-size:15px}.numbers strong{color:var(--green)}
+.filters{gap:4px}button{cursor:pointer;border:0;line-height:1.5;font-family:inherit;font-size:13px;font-weight:600;color:var(--muted);padding:8px 13px;border-radius:18px;background:#e8ede6}button[aria-pressed=true]{color:white;background:var(--green)}
+article:target{background:#edf1cf;box-shadow:0 0 0 8px #edf1cf}
+footer{padding:24px 0 0}footer p:not(:empty){margin-top:5px}[hidden]{display:none!important}
+@media(max-width:760px){main{padding-top:20px}.ideas,.lead .brief,.post{grid-template-columns:1fr}.idea,.idea.lead{padding:22px}.brief,.lead .brief{gap:14px}.post{gap:10px}.numbers{text-align:left}.numbers span{margin:0 9px 0 0}.meta{gap:5px;font-size:13px}.byline small{display:block}time{font-size:10px}h1{margin-top:26px}.brand{font-size:16px}}
+@media print{body{background:white}main{width:100%;padding:0}.idea,.notes article,.post{break-inside:avoid}.ideas{display:block}.idea{margin-bottom:12px}.filters{display:none}.post[hidden]{display:grid!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Content Ideas</div><time>{{DATE}}</time></header>
+<h1>{{TOPIC}}</h1>
+<p class="summary">{{DESC}}</p>
+<div class="meta"><b>{{COUNT}}</b> · {{SUMMARY}}</div>
+<section class="ideas" aria-label="Ideas to film">{{IDEAS}}</section>
+{{REFERENCES}}
+{{SOURCES}}
+{{VOICES}}
+<footer><p>{{COVERAGE}}</p><p>{{NOTE}}</p></footer>
+</main>
+<script>
+function showPlatform(site) {
+  document.querySelectorAll('[data-site]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.site === site)));
+  document.querySelectorAll('[data-platform]').forEach(row => { row.hidden = site !== 'all' && row.dataset.platform !== site; });
+}
+document.querySelectorAll('[data-site]').forEach(button => button.addEventListener('click', () => showPlatform(button.dataset.site)));
+document.querySelectorAll('.cite').forEach(a => a.addEventListener('click', () => {
+  if (document.getElementById(a.hash.slice(1))?.hidden) showPlatform('all');
+}));
+</script>
+</body>
+</html>

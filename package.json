@@ -1,7 +1,7 @@
 {
   "name": "content-ideas-skill",
-  "version": "0.5.0",
-  "description": "Compare short video ideas using Context.dev research, choose what to film, and write a hook and script.",
+  "version": "0.6.0",
+  "description": "Turn a topic and optional reference videos into a content ideas report backed by popular posts from Context.dev.",
   "type": "module",
   "bin": { "content-ideas-skill": "scripts/vvs.mjs", "vvs": "scripts/vvs.mjs" },
   "scripts": { "test": "node --test test/*.test.mjs" },

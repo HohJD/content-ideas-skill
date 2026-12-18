@@ -1,0 +1,4 @@
+interface:
+  display_name: "Content Ideas"
+  short_description: "Find popular videos and get a report of ideas to film"
+  default_prompt: "Use $content-ideas-skill to find popular videos and give me a content ideas report for my topic."
