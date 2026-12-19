@@ -4,6 +4,8 @@ import { assessPotential, baseline, eligible, postKey, topicQueries } from "./po
 import { videoReference } from "./links.mjs";
 import { seedTerms, followUpTerms, matchesFormat } from "./discovery.mjs";
 import { researchReddit } from "./reddit.mjs";
+import { matchedBaseline } from "./matched.mjs";
+import { openingSample, spreadCreators } from "./selection.mjs";
 
 const num = (v) => {
   const n = typeof v === "string" && /^\d+$/.test(v) ? Number(v) : v;
@@ -27,7 +29,7 @@ function client(KEY, maxCalls = Infinity) {
     if (active >= 3) await new Promise((resolve) => pending.push(resolve));
     else active++;
     const parser = body.parseParams?.parser;
-    const kind = parser === "tiktok-feed" && body.url.includes("/@") ? "tiktok-profile" : parser;
+    const kind = parser === "tiktok-feed" && body.url.includes("/@") ? "tiktok-history" : parser;
     const keyword = kind === "tiktok-feed" || kind === "instagram-feed"
       ? decodeURIComponent(new URL(body.url).pathname.split("/").filter(Boolean).at(-1)).replace(/[-_]/g, "").toLowerCase() : null;
     const t = Date.now();
@@ -63,7 +65,9 @@ function client(KEY, maxCalls = Infinity) {
     const a = o.author ?? o.owner ?? {};
     return {
       type: str(o.type) || null,
-      promoted: !!(o.is_ad || o.is_paid_partnership || o.is_promotional_content || o.sponsors?.length),
+      promoted: !!(o.is_ad || o.is_paid_partnership || o.is_promotional_content || o.sponsors?.length ||
+        /(?:^|\s)#(?:ad|sponsored|paidpartnership)\b/i.test(str(o.caption))),
+      pinned: !!o.is_pinned, collaboration: !!o.collaborators?.length,
       id: str(o.id) || str(o.shortcode), platform, url: str(o.url), creator: str(a.username).replace(/^@/, ""), caption: str(o.caption).slice(0, 800), postedAt: str(o.posted_at) || null,
       seconds: num(o.video_duration_seconds), thumb: str(o.thumbnail_url) || null, videoUrl: str(o.video_url) || null, discoveredBy: by,
       snap: { capturedAt: new Date().toISOString(), cache, cacheAgeMs: age, views: num(o.view_count), likes: num(o.like_count), comments: num(o.comment_count), shares: num(o.share_count), saves: num(o.save_count) },
@@ -77,7 +81,20 @@ function client(KEY, maxCalls = Infinity) {
     tiktokComments: async (u) => { const r = await parse(u, "tiktok-comments", "tiktok comments"); return r ? rows(r.data.comments).map((c) => ({ text: str(c.text).replace(/\s+/g, " ").slice(0, 240), likes: num(c.like_count) })).filter((c) => c.text) : []; },
     igKeyword: async (k) => { const s = k.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, ""); const r = await parse(`https://www.instagram.com/popular/${encodeURIComponent(s)}/`, "instagram-feed", `instagram "${k}"`); return r ? rows(r.data.posts).map((p) => ref("instagram", p, `instagram "${k}"`, r.cache, r.age)) : []; },
     igPost: async (u, by = "link") => { const r = await parse(u, "instagram-post", "instagram post"); return r?.data?.url ? ref("instagram", r.data, by, r.cache, r.age) : null; },
-    igProfile: async (h) => { const r = await parse(`https://www.instagram.com/${h}/`, "instagram-profile", `instagram @${h}`); return r ? rows(r.data.latest_posts).map((p) => ref("instagram", { ...p, owner: p.owner ?? { username: h } }, `@${h} feed`, r.cache, r.age)).filter((p) => videoReference(p.url)?.platform === "instagram") : []; },
+    igProfile: async (h) => {
+      const r = await parse(`https://www.instagram.com/${h}/`, "instagram-profile", `instagram @${h}`);
+      if (!r || r.data.is_private || (r.data.username && str(r.data.username).toLowerCase() !== h.toLowerCase())) return [];
+      return rows(r.data.latest_posts).map((p) => ref("instagram", { ...p, owner: p.owner ?? { username: h } }, `@${h} feed`, r.cache, r.age))
+        .filter((p) => videoReference(p.url)?.platform === "instagram");
+    },
+    // The Instagram profile request is shared with its feed through the per-run cache.
+    followers: async ({ platform, creator }) => {
+      const url = platform === "tiktok" ? `https://www.tiktok.com/@${creator}` : `https://www.instagram.com/${creator}/`;
+      const profile = (await parse(url, platform + "-profile", platform + " @" + creator))?.data;
+      if (!profile || profile.is_private || str(profile.username).toLowerCase() !== creator.toLowerCase()) return null;
+      const count = num(profile.follower_count);
+      return Number.isSafeInteger(count) ? count : null;
+    },
     reddit: async (q, limit = 12, sort = "relevance", time = "year") => {
       const url = `https://www.reddit.com/search?q=${encodeURIComponent(q)}&sort=${sort}&t=${time}`;
       const result = await parse(url, "reddit-search", `reddit search ${sort}/${time}`, { limit }, 86_400_000);
@@ -426,6 +443,7 @@ async function withPostDetails(C, post) {
   const snap = { ...post.snap };
   for (const [field, value] of Object.entries(fresh.snap)) if (value != null) snap[field] = value;
   return { ...post, ...fresh, snap, url: post.url, creator: fresh.creator || post.creator, caption: fresh.caption || post.caption,
+    pinned: post.pinned || fresh.pinned, collaboration: post.collaboration || fresh.collaboration,
     seconds: fresh.seconds ?? post.seconds, videoUrl: fresh.videoUrl ?? post.videoUrl,
     postedAt: fresh.postedAt ?? post.postedAt, type: fresh.type ?? post.type };
 }
@@ -433,28 +451,26 @@ async function withPostDetails(C, post) {
 // Popular examples are selected independently of the age gate used for the performance analysis.
 const byViews = (a, b) => (b.snap.views ?? -1) - (a.snap.views ?? -1) ||
   (Date.parse(b.postedAt) || 0) - (Date.parse(a.postedAt) || 0);
-const isExample = (p) => !p.promoted && !["photo", "image", "carousel"].includes(p.type) && !p.url.includes("/photo/");
+const isExample = (p) => !p.promoted && !p.pinned && !p.collaboration &&
+  !["photo", "image", "carousel"].includes(p.type) && !p.url.includes("/photo/");
 
 async function popularExamples(C, group, platforms, now, query, limit, used) {
   const samples = await Promise.all(platforms.map(async (platform) => {
     const available = (p) => p.platform === platform && isExample(p) && !used?.has(creatorKey(p));
-    const suitable = (p) => available(p) && query.matches(p.caption) && (!used || (eligible(p, now) && p.snap.views > 0));
+    const suitable = (p) => available(p) && query.matches(p.caption) && (!used || (eligible(p, now) && p.snap.views != null));
     const ordered = group.matches.filter(available).sort(byViews);
     let candidates = ordered;
     if (platform === "instagram") {
-      // A feed may withhold dates, captions or counters. Check the strongest candidates first.
-      const unresolved = group.uncaptioned.filter(available).sort(byViews).slice(0, Math.ceil(limit / 3));
-      const creators = new Set();
-      const shortlist = [...ordered, ...unresolved].sort(byViews).filter((post) => {
-        const name = post.creator.toLowerCase();
-        if (name && creators.has(name)) return false;
-        creators.add(name);
-        return true;
-      }).slice(0, limit + Math.ceil(limit / 3));
+      // A feed may withhold dates, captions or counters. Resolve examples across the ranking.
+      const unresolved = spreadCreators(group.uncaptioned.filter(available).sort(byViews), Math.ceil(limit / 3));
+      const pool = [...ordered, ...unresolved].sort(byViews);
+      const primary = spreadCreators(pool, limit);
+      const chosen = new Set(primary);
+      const shortlist = [...primary, ...spreadCreators(pool.filter((p) => !chosen.has(p)), Math.ceil(limit / 3))];
       // Replenish missing captions and invalid results with the next best candidates.
       candidates = [];
       for (let i = 0; i < shortlist.length;) {
-        const needed = limit - candidates.filter(suitable).length;
+        const needed = limit - spreadCreators(candidates.filter(suitable), limit).length;
         if (needed <= 0) break;
         const next = shortlist.slice(i, i + needed);
         candidates.push(...await Promise.all(next.map((post) => withPostDetails(C, post))));
@@ -465,7 +481,7 @@ async function popularExamples(C, group, platforms, now, query, limit, used) {
       });
     }
     const relevant = candidates.filter(suitable);
-    const examples = capPerCreator(relevant.sort(byViews), 1).slice(0, limit);
+    const examples = spreadCreators(relevant.sort(byViews), limit);
     for (const post of examples) {
       const term = query.matches(post.caption);
       post.matchedBy = typeof term === "string" ? term : group.topic;
@@ -509,23 +525,31 @@ async function sampleGroup(C, group, platforms, now, queries) {
   return { ...group, posts: samples.flatMap((s) => s.posts), examples: samples.flatMap((s) => s.examples) };
 }
 
-async function addBaselines(C, groups, platforms, now, perQueue = 3) {
+async function addBaselines(C, groups, platforms, now, perQueue = 3, matches, references) {
   // Round robin, so a small call budget covers the ideas evenly.
   const queues = platforms.flatMap((platform) => groups.map((group) =>
     group.posts.filter((post) => !post.baseline && post.platform === platform && post.snap.views != null && /^[\w.]{1,30}$/.test(post.creator)).slice(0, perQueue)));
   const ordered = Array.from({ length: perQueue }, (_, i) => queues.map((queue) => queue[i]).filter(Boolean)).flat();
   await Promise.all(ordered.map(async (post) => {
-    const feed = await (post.platform === "tiktok" ? C.tiktokProfile : C.igProfile)(post.creator);
-    if (feed.some((item) => postKey(item) === postKey(post) && item.promoted)) post.promoted = true;
-    else post.baseline = baseline(post, feed, now);
+    const history = await (post.platform === "tiktok" ? C.tiktokProfile : C.igProfile)(post.creator);
+    const feed = history.filter((item) => !references?.has(postKey(item)));
+    const entries = feed.filter((item) => postKey(item) === postKey(post));
+    if (entries.some((item) => item.promoted)) post.promoted = true;
+    if (entries.some((item) => item.pinned)) post.pinned = true;
+    if (entries.some((item) => item.collaboration)) post.collaboration = true;
+    if (!isExample(post)) return;
+    post.seconds ??= entries.find((item) => item.seconds > 0)?.seconds ?? null;
+    post.videoUrl ??= entries.find((item) => mediaSource(item))?.videoUrl ?? null;
+    post.baseline = baseline(post, feed, now);
+    if (matches) post.matched = matchedBaseline(post, feed, now, matches);
   }));
   for (const group of groups) {
-    group.posts = group.posts.filter((p) => !p.promoted);
-    group.examples = group.examples.filter((p) => !p.promoted);
+    group.posts = group.posts.filter(isExample);
+    group.examples = group.examples.filter(isExample);
   }
 }
 
-function describe({ platform, creator, caption, url, snap, postedAt, vsUsual, baseline, promoted,
+function describe({ platform, creator, caption, url, snap, postedAt, vsUsual, baseline, matched, followers, promoted, reviewId,
   type, seconds, videoUrl, hasVideo, mediaStatus, topComments, matchedBy }) {
   return {
     platform, creator, caption, url, postedAt, type, seconds, hasVideo: hasVideo ?? !!videoUrl,
@@ -533,6 +557,8 @@ function describe({ platform, creator, caption, url, snap, postedAt, vsUsual, ba
     views: snap.views, likes: snap.likes, comments: snap.comments, saves: snap.saves, shares: snap.shares,
     rates: engagement(snap), sampleComments: topComments.slice(0, platform === "tiktok" ? 8 : 3),
     ...(baseline ? { baseline } : {}),
+    ...(matched ? { matched, followers: followers ?? null } : {}),
+    ...(reviewId ? { reviewId } : {}),
     ...(vsUsual ? { multipleOfUsual: vsUsual.multiple, comparedBy: vsUsual.metric } : {}),
   };
 }
@@ -602,7 +628,7 @@ function verificationResults(posts, platforms) {
   });
 }
 
-async function verifyFormats(session, group, query, platforms, seen, now) {
+async function verifyFormats(session, group, query, platforms, seen, now, references) {
   const { C, budget, ledger } = session;
   const followUps = [], searched = [...query.tags];
   let candidates = group.posts;
@@ -627,7 +653,7 @@ async function verifyFormats(session, group, query, platforms, seen, now) {
       const [pool] = await discover(C, [check], platforms, new Set(seen));
       const completed = ledger.slice(start).some((row) => row.keyword && row.ok);
       const fresh = await popularExamples(C, pool, platforms, now, check, 6 / platforms.length, used);
-      await addBaselines(C, [fresh], platforms, now, 6);
+      await addBaselines(C, [fresh], platforms, now, 6, query.matches, references);
       for (const post of fresh.posts) {
         used.add(creatorKey(post));
         seen.add(postKey(post));
@@ -651,14 +677,14 @@ function researchCoverage(ledger, redditThreadsRead) {
   const count = (...kinds) => successful.filter((row) => kinds.includes(row.kind)).length;
   return {
     keywords: new Set(successful.map((row) => row.keyword).filter(Boolean)).size,
-    profiles: count("tiktok-profile", "instagram-profile"),
+    profiles: count("tiktok-history", "instagram-profile"),
     commentThreads: count("tiktok-comments"),
     redditSearches: count("reddit-search"),
     redditThreads: redditThreadsRead,
   };
 }
 
-export async function collectIdeaEvidence(input, key, reference = "", { platform = "both", maxCalls, tags = [], onReferenceVideo } = {}) {
+export async function collectIdeaEvidence(input, key, reference = "", { platform = "both", maxCalls, tags = [], onReferenceVideo, onOpeningVideo } = {}) {
   const topics = Array.isArray(input) ? input : [input];
   if (topics.length < 1 || topics.length > 3 || topics.some((topic) => typeof topic !== "string" || !topic.trim())) {
     throw new Error("Supply one to three topics.");
@@ -677,25 +703,39 @@ export async function collectIdeaEvidence(input, key, reference = "", { platform
   const platforms = platform === "both" ? ["tiktok", "instagram"] : [platform];
   const now = Date.now();
   const { videos, creators, unfetchedReferences, requested } = await readInspiration(C, reference, { platform, maxCalls, maxCreators: 1 });
-  const seen = new Set(requested.map((url) => postKey(videoReference(url))));
+  const references = new Set(requested.map((url) => postKey(videoReference(url))));
+  const seen = new Set(references);
   const matches = await discover(C, queries, platforms, seen);
   if (typeof onReferenceVideo === "function") await saveReferences(C, videos, onReferenceVideo);
   await Promise.all(videos.map((post) => sampleTikTokComments(C, post)));
   const groups = single
     ? [await popularExamples(C, matches[0], platforms, now, queries[0], 56 / platforms.length)]
     : await Promise.all(matches.map((group) => sampleGroup(C, group, platforms, now, queries)));
-  await addBaselines(C, groups, platforms, now, single ? 30 / platforms.length : 3);
+  await addBaselines(C, groups, platforms, now, single ? 56 / platforms.length : 3, single ? queries[0].matches : undefined, references);
   // Keep discovery metrics independent of examples targeted to verify a format.
   const potential = assessPotential(groups, platforms);
-  const followUps = single ? await verifyFormats(session, groups[0], queries[0], platforms, seen, now) : [];
+  const followUps = single ? await verifyFormats(session, groups[0], queries[0], platforms, seen, now, references) : [];
   const creatorSamples = creators.map((creator) => ({ ...creator, sample: creator.top.length ? creator.top : creator.recent }));
   const audience = await collectAudience(C, groups, [...creatorSamples.flatMap((creator) => creator.sample), ...videos]);
   if (single) {
+    const checked = groups[0].posts.filter((p) => p.matched);
+    await Promise.all(checked.map(async (p) => { p.followers = await C.followers(p); }));
+    if (typeof onOpeningVideo === "function") {
+      const sample = openingSample(checked.filter((post) => mediaSource(post)));
+      sample.forEach((post, i) => { post.reviewId = "M" + (i + 1); });
+      await saveReferences(C, sample, onOpeningVideo);
+    }
     const reddit = await researchReddit(C, topics[0], queries[0].matches);
     audience.discussions = reddit.discussions;
     audience.redditReplies = reddit.redditReplies;
     audience.coverage = researchCoverage(ledger, reddit.redditThreadsRead);
     audience.followUps = followUps;
+    audience.openingCoverage = {
+      profilesWithFollowers: checked.filter((p) => p.followers != null).length,
+      historyCandidates: checked.length,
+      mediaSelected: checked.filter((p) => p.mediaStatus).length,
+      mediaSaved: checked.filter((p) => p.mediaStatus === "saved").length,
+    };
   }
   const cost = totalCost(ledger);
   const ranks = { tiktok: 0, instagram: 0 };

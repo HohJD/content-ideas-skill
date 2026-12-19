@@ -63,7 +63,9 @@ test("deep research has no 48 or 100 call ceiling and never borrows another user
   assert.equal(r.credits, 2 * calls.length);
   assert.equal(r.skippedByLimit, 0);
   assert.equal(r.posts.length, 56);
-  assert.deepEqual(r.coverage, { keywords: 10, profiles: 30, commentThreads: 15, redditSearches: 5, redditThreads: 10 });
+  assert.deepEqual(r.coverage, { keywords: 10, profiles: 56, commentThreads: 15, redditSearches: 5, redditThreads: 10 });
+  assert.equal(calls.filter((c) => c.parser === "tiktok-profile").length, 28);
+  assert.equal(calls.filter((c) => c.parser === "instagram-profile").length, 28);
   assert.deepEqual(r.redditReplies.map((item) => item.text), ["Can I freeze rice bowls?"]);
   assert.equal(new Set(calls.map((c) => [c.parser, c.url].join(" "))).size, calls.length);
   assert.ok(calls.every((c) => c.auth === "Bearer first-user" && c.endpoint === "https://api.context.dev/v1/web/scrape"));

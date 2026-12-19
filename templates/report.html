@@ -37,6 +37,17 @@ blockquote{font:italic 21px/1.35 Georgia,serif;letter-spacing:-.018em;margin:14p
 .notes article p,.post p{margin:7px 0 0;color:#384943;font-size:15px}.notes article p{max-width:800px}
 .finding{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.finding small{display:block;margin-top:6px}
 .matches{font-size:14px;color:var(--muted);margin-top:5px}.matches .cite{margin:3px 0 0 4px}
+.checks h3{font:normal clamp(21px,3vw,27px)/1.2 Georgia,serif;letter-spacing:-.02em;margin:10px 0}
+.checks>p:not(.hint),.notes>p:not(.hint){margin-top:10px;font-size:15px}
+.tier{display:grid;grid-template-columns:1fr 1.5fr 1fr;align-items:center;gap:12px;border-top:1px solid var(--rule);padding:12px 0 4px;font-size:15px}
+.tier small{display:block}.tier .matches{margin:0}.tier:first-of-type,.comparison p+.tier{margin-top:15px}
+.promising{color:#156044}.weak{color:#a63915}.insufficient,.mixed{color:var(--muted)}
+details{margin-top:12px;font-size:14px}summary{cursor:pointer;font-weight:600;color:var(--green)}
+summary:hover{color:var(--accent)}details>small{display:block;margin-top:6px}.post details{font-size:13px}
+.post .observation{font-size:14px}.idea-check{font-size:14px;margin-top:18px;border-top:1px solid #cdd6ce;padding-top:14px}
+.idea-check p+p{margin-top:10px}.idea-check b{display:block;font-size:13px}.lead .idea-check{border-color:#ffffff40;color:#e1eada}
+.lead .idea-check a:hover{color:#fff}.comparison:target{border-radius:4px}
+@media(max-width:650px){.tier{grid-template-columns:1fr 1fr}.tier .matches{grid-column:1/-1}.tier .matches .cite{margin:0 4px 3px 0}}
 .pager{display:flex;gap:12px;align-items:center;justify-content:center;margin-top:20px}
 .post{display:grid;grid-template-columns:1fr minmax(250px,38%);gap:24px;align-items:center}.numbers{font-variant-numeric:tabular-nums;text-align:right}
 .numbers span{font-size:13px;display:inline-block;margin-left:10px;color:var(--muted)}.numbers b{color:var(--ink);font-size:15px}.numbers strong{color:var(--green)}
@@ -54,7 +65,9 @@ footer{padding:24px 0 0}footer p:not(:empty){margin-top:5px}[hidden]{display:non
 <p class="summary">{{DESC}}</p>
 <div class="meta"><b>{{COUNT}}</b> · {{SUMMARY}}</div>
 <section class="ideas" aria-label="Ideas to film">{{IDEAS}}</section>
+{{TEST}}
 {{REFERENCES}}
+{{CHECKS}}
 {{FINDINGS}}
 {{VOICES}}
 {{SOURCES}}

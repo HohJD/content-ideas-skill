@@ -27,21 +27,23 @@ function mock(t, routes) {
   return calls;
 }
 
-test("one topic keeps each platform's biggest examples before truncation, with no proxy for missing views", async (t) => {
+test("one topic prefers each creator's latest example, then ranks by platform with no proxy for missing views", async (t) => {
   const hit = video(81, 9e6, { posted_at: daysAgo(110) });
+  const newest = video(82, 8e6, { author: hit.author, url: "https://www.tiktok.com/@chef81/video/82" });
   const recent = Array.from({ length: 16 }, (_, i) => video(i + 1, i * 1000));
   const calls = mock(t, {
     "https://www.tiktok.com/tag/ricebowls": { videos: [
-      ...recent, hit, video(82, 8e6, { author: hit.author }), video(83, 10e6, { is_ad: true }),
+      ...recent, hit, newest, video(83, 10e6, { is_ad: true }),
       video(84, 11e6, { caption: "Another topic" }), video(85, 12e6, { type: "photo" }),
     ] },
     "instagram-feed": { posts: [reel("A", null, { like_count: 1e6 }), reel("B", 4300), reel("C", 9000)] },
   });
   const { research } = await collectIdeaEvidence("weeknight meals in one pan", "fake", "", { tags: ["#RiceBowls", "easy cooking"] });
   const [first, ...rest] = research.posts;
-  assert.equal(first.url, hit.url);
-  assert.equal(first.postedAt, hit.posted_at);
-  assert.equal(first.eligible, false);
+  assert.equal(first.url, newest.url);
+  assert.equal(first.postedAt, newest.posted_at);
+  assert.equal(first.eligible, true);
+  assert.ok(!rest.some((p) => p.creator === "chef81"));
   assert.equal(first.matchedBy, "ricebowls");
   assert.equal(first.platformRank, 1);
   assert.equal(rest[0].views, 15000);

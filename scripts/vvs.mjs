@@ -12,7 +12,7 @@ const help = `Content Ideas · Gather evidence for one topic
 Options
   --tags tag1,tag2                     Up to ten search terms for one topic
   --platform tiktok|instagram|both      Default both
-  --media-dir DIR                      Save available reference clips privately
+  --media-dir DIR                      Save references and up to 16 public clips for opening review
   --max-calls N                        Optional request limit, uncapped by default
 
 Set CONTEXT_DEV_API_KEY for live research. To get a finished report in
@@ -57,16 +57,17 @@ async function main() {
   const tags = values.tags?.split(",").map((tag) => tag.trim()).filter(Boolean);
   const files = new Map();
   if (values.out) await mkdir(dirname(values.out), { recursive: true, mode: 0o700 });
-  if (values["media-dir"] && refs.length) await mkdir(values["media-dir"], { recursive: true, mode: 0o700 });
+  if (values["media-dir"]) await mkdir(values["media-dir"], { recursive: true, mode: 0o700 });
+  const writer = values["media-dir"] ? videoWriter(values["media-dir"], files) : undefined;
   const result = await collectIdeaEvidence(compare ? args : args[0], process.env.CONTEXT_DEV_API_KEY, refs.join(" "),
     { platform: values.platform, maxCalls: values["max-calls"] === undefined ? undefined : Number(values["max-calls"]), tags,
-      onReferenceVideo: values["media-dir"] ? videoWriter(values["media-dir"], files) : undefined });
+      onReferenceVideo: writer, onOpeningVideo: writer });
   if (!compare) {
     const data = result.research;
     for (const [field, prefix] of [["posts", "P"], ["referencePosts", "R"], ["comments", "C"], ["discussions", "D"], ["redditReplies", "A"]]) {
       (data?.[field] ?? []).forEach((row, i) => { row.id = prefix + (i + 1); });
     }
-    for (const post of data?.referencePosts ?? []) {
+    for (const post of [...(data?.referencePosts ?? []), ...(data?.posts ?? [])]) {
       if (files.has(post.url)) post.localClip = files.get(post.url);
     }
     if (!data && refs.length) {

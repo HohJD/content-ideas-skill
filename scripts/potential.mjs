@@ -57,7 +57,7 @@ export function postKey(post) {
 
 export function eligible(post, now) {
   const age = now - Date.parse(post.postedAt);
-  return !!post.creator && !!postKey(post) && !post.promoted &&
+  return !!post.creator && !!postKey(post) && !post.promoted && !post.pinned && !post.collaboration &&
     !["image", "carousel", "photo"].includes(post.type) && !post.url.includes("/photo/") &&
     age >= DAY && age <= WINDOW_DAYS * DAY;
 }
